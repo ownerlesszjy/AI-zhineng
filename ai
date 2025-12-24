@@ -1,0 +1,466 @@
+"use client";
+import React, { useState, useMemo, useRef, useEffect } from 'react';
+import { 
+  Send, Brain, Sparkles, BookOpen, Share2, Target, X, Loader2, Plus, 
+  CheckCircle2, Flame, LayoutDashboard, Video, Library, History, Zap,
+  Code, BookMarked, BarChart3, Award, Clock, Search, Menu, Maximize2, Minimize2,
+  Copy, Check, ExternalLink, MessageSquare
+} from 'lucide-react';
+import { motion, AnimatePresence } from 'framer-motion';
+
+// --- 模拟数据 ---
+const CODE_SNIPPET = `// React 专注模式切换逻辑
+const [activeModule, setActiveModule] = useState(null);
+
+const toggleModule = (id) => {
+  setActiveModule(activeModule === id ? null : id);
+};`;
+
+const RECOMMEND_RESOURCES = [
+  { id: 1, title: "React 实战进阶", author: "前端技术营", score: 9.5, type: "课程" },
+  { id: 2, title: "Next.js 路由详解", author: "全栈小册", score: 9.2, type: "视频" },
+];
+
+const RATING_DATA = [
+  { name: "知识点掌握", score: 8.5 },
+  { name: "实战应用", score: 6.2 },
+  { name: "逻辑理解", score: 7.8 },
+];
+
+// 定义对话历史类型
+type ChatMessage = {
+  role: 'user' | 'ai';
+  content: string;
+  timestamp: number;
+};
+
+type HistoryRecord = {
+  id: string;
+  title: string;
+  messages: ChatMessage[];
+  createTime: number;
+};
+
+export default function LingyaAIPlatform() {
+  const [activeModule, setActiveModule] = useState<string | null>(null);
+  const [input, setInput] = useState('');
+  const [newTask, setNewTask] = useState('');
+  const [tasks, setTasks] = useState([
+    { id: 1, name: 'React 高阶组件实战', completed: true },
+    { id: 2, name: 'Tailwind 动画系统', completed: false },
+    { id: 3, name: '知识图谱逻辑构建', completed: false },
+  ]);
+  const [nodes, setNodes] = useState([{ id: 1, name: '核心架构', x: 100, y: 100 }, { id: 2, name: '数据流', x: 300, y: 200 }]);
+  const [messages, setMessages] = useState<ChatMessage[]>([{ 
+    role: 'ai', 
+    content: '点击模块右上角的放大图标，进入专注工作模式。',
+    timestamp: Date.now()
+  }]);
+  const [loading, setLoading] = useState(false);
+  
+  // 分享功能状态
+  const [sharePopup, setSharePopup] = useState(false);
+  const [copySuccess, setCopySuccess] = useState(false);
+  
+  // 历史记录功能状态
+  const [historyPopup, setHistoryPopup] = useState(false);
+  const [historyRecords, setHistoryRecords] = useState<HistoryRecord[]>([]);
+
+  const progress = useMemo(() => {
+    if (tasks.length === 0) return 0;
+    return Math.round((tasks.filter(t => t.completed).length / tasks.length) * 100);
+  }, [tasks]);
+
+  // --- 初始化：从本地存储加载历史记录 ---
+  useEffect(() => {
+    const savedHistory = localStorage.getItem('lingya_ai_history');
+    if (savedHistory) {
+      setHistoryRecords(JSON.parse(savedHistory));
+    }
+  }, []);
+
+  // --- 对话历史存储：每次发送消息时保存到本地 ---
+  useEffect(() => {
+    if (messages.length > 1) { // 排除初始消息
+      const currentRecord: HistoryRecord = {
+        id: Date.now().toString(),
+        title: messages[1]?.content || '新对话', // 取第一条用户消息作为标题
+        messages: [...messages],
+        createTime: Date.now()
+      };
+      
+      // 更新历史记录并保存到本地
+      const updatedHistory = [...historyRecords.filter(r => r.id !== currentRecord.id), currentRecord];
+      setHistoryRecords(updatedHistory);
+      localStorage.setItem('lingya_ai_history', JSON.stringify(updatedHistory));
+    }
+  }, [messages]);
+
+  // --- 发送消息逻辑 ---
+  const handleSend = () => {
+    if (!input.trim()) return;
+    const newUserMsg: ChatMessage = {
+      role: 'user',
+      content: input,
+      timestamp: Date.now()
+    };
+    setMessages(prev => [...prev, newUserMsg]);
+    setInput('');
+    setLoading(true);
+    
+    setTimeout(() => {
+      const newAIMsg: ChatMessage = {
+        role: 'ai',
+        content: `针对「${input}」的深度解析：\n1. 核心概念：xxx\n2. 应用场景：xxx\n3. 注意事项：xxx`,
+        timestamp: Date.now()
+      };
+      setMessages(prev => [...prev, newAIMsg]);
+      setLoading(false);
+    }, 1000);
+  };
+
+  // --- 分享功能实现 ---
+  const handleShare = async () => {
+    try {
+      // 1. 生成分享链接（当前页面URL + 对话ID）
+      const shareUrl = `${window.location.href}?chatId=${Date.now()}`;
+      
+      // 2. 优先使用浏览器原生分享API
+      if (navigator.share) {
+        await navigator.share({
+          title: '灵芽AI学习对话',
+          url: shareUrl,
+          text: '我在灵芽AI学习中遇到了有趣的知识点，一起来看看！'
+        });
+      } else {
+        // 3. 降级：复制链接到剪贴板
+        await navigator.clipboard.writeText(shareUrl);
+        setCopySuccess(true);
+        setTimeout(() => setCopySuccess(false), 2000);
+      }
+    } catch (err) {
+      console.error('分享失败:', err);
+      // 兜底复制
+      await navigator.clipboard.writeText(window.location.href);
+      setCopySuccess(true);
+      setTimeout(() => setCopySuccess(false), 2000);
+    }
+  };
+
+  // --- 历史记录功能实现 ---
+  // 加载历史对话
+  const loadHistoryRecord = (record: HistoryRecord) => {
+    setMessages(record.messages);
+    setHistoryPopup(false);
+  };
+
+  // 删除单条历史记录
+  const deleteHistoryRecord = (id: string) => {
+    const updatedHistory = historyRecords.filter(r => r.id !== id);
+    setHistoryRecords(updatedHistory);
+    localStorage.setItem('lingya_ai_history', JSON.stringify(updatedHistory));
+  };
+
+  // 清空所有历史记录
+  const clearAllHistory = () => {
+    setHistoryRecords([]);
+    localStorage.removeItem('lingya_ai_history');
+  };
+
+  // --- 模块包装组件 ---
+  const ModuleWrapper = ({ id, title, icon: Icon, children, className = "" }: any) => {
+    const isActive = activeModule === id;
+    
+    return (
+      <motion.div 
+        layoutId={id}
+        className={`bg-[#0a0c12] border border-emerald-900/50 rounded-2xl flex flex-col overflow-hidden transition-shadow hover:shadow-[0_0_20px_rgba(16,185,129,0.1)] ${className} ${isActive ? 'fixed inset-4 z-50 bg-[#0a0c12]' : ''}`}
+      >
+        <div className="p-3 border-b border-emerald-900/50 flex items-center justify-between bg-emerald-950/10">
+          <div className="flex items-center gap-2">
+            <Icon size={14} className="text-emerald-400" />
+            <span className="text-xs font-bold text-emerald-300 uppercase tracking-widest">{title}</span>
+          </div>
+          <button 
+            onClick={() => setActiveModule(isActive ? null : id)}
+            className="p-1.5 rounded-lg hover:bg-emerald-500/20 text-emerald-400 transition-colors"
+          >
+            {isActive ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
+          </button>
+        </div>
+        <div className="flex-1 overflow-auto p-4 custom-scrollbar">
+          {children}
+        </div>
+      </motion.div>
+    );
+  };
+
+  return (
+    <div className="flex h-screen bg-[#050709] text-emerald-300 font-sans p-4 gap-4 overflow-hidden">
+      
+      {/* 背景遮罩 */}
+      <AnimatePresence>
+        {(activeModule || sharePopup || historyPopup) && (
+          <motion.div 
+            initial={{ opacity: 0 }} 
+            animate={{ opacity: 1 }} 
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 bg-black/80 backdrop-blur-sm z-40"
+            onClick={() => {
+              setActiveModule(null);
+              setSharePopup(false);
+              setHistoryPopup(false);
+            }}
+          />
+        )}
+      </AnimatePresence>
+
+      {/* 1. 左侧导航栏 */}
+      <div className="w-64 bg-[#0a0c12] border border-emerald-900/50 rounded-3xl flex flex-col z-10">
+        <div className="p-8">
+          <div className="flex items-center gap-3">
+            <Brain size={32} className="text-emerald-400 animate-pulse" />
+            <h1 className="text-2xl font-black text-white italic tracking-tighter">LINGYA</h1>
+          </div>
+          
+          {/* 新增：顶部功能按钮（分享+历史） */}
+          <div className="flex gap-2 mt-6">
+            {/* 分享按钮 */}
+            <button 
+              onClick={(e) => {
+                e.stopPropagation();
+                setSharePopup(true);
+              }}
+              className="flex-1 flex items-center justify-center gap-2 p-3 rounded-2xl bg-emerald-500/10 hover:bg-emerald-500/20 transition-colors"
+            >
+              <Share2 size={16} />
+              <span className="text-xs font-medium">分享</span>
+            </button>
+
+            {/* 历史记录按钮 */}
+            <button 
+              onClick={(e) => {
+                e.stopPropagation();
+                setHistoryPopup(true);
+              }}
+              className="flex-1 flex items-center justify-center gap-2 p-3 rounded-2xl bg-emerald-500/10 hover:bg-emerald-500/20 transition-colors"
+            >
+              <History size={16} />
+              <span className="text-xs font-medium">历史</span>
+            </button>
+          </div>
+        </div>
+        
+        <nav className="flex-1 px-4 space-y-2">
+          {[{ icon: <LayoutDashboard size={18}/>, label: "主面板" }, { icon: <BarChart3 size={18}/>, label: "能力分析" }].map((item, i) => (
+            <div key={i} className="flex items-center gap-4 px-6 py-4 rounded-2xl hover:bg-emerald-500/10 text-sm cursor-pointer transition-all">
+              {item.icon} <span>{item.label}</span>
+            </div>
+          ))}
+        </nav>
+        
+        <div className="p-8 border-t border-emerald-900/30">
+          <div className="text-center">
+            <div className="text-3xl font-black text-white">{progress}%</div>
+            <div className="text-[10px] text-emerald-500 font-bold uppercase tracking-widest">学习达成</div>
+          </div>
+        </div>
+      </div>
+
+      {/* 2. 主看板网格系统 */}
+      <div className="flex-1 grid grid-cols-3 grid-rows-2 gap-4">
+        {/* 代码模块 */}
+        <ModuleWrapper id="code" title="代码编辑器" icon={Code}>
+          <pre className="font-mono text-xs leading-relaxed text-emerald-400/80">{CODE_SNIPPET}</pre>
+        </ModuleWrapper>
+
+        {/* AI 对话模块 */}
+        <ModuleWrapper id="ai" title="AI 启发式对话" icon={Zap} className="row-span-2">
+          <div className="space-y-4 h-full flex flex-col">
+            <div className="flex-1 space-y-4">
+              {messages.map((m, i) => (
+                <div key={i} className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}>
+                  <div className={`p-3 rounded-2xl text-xs max-w-[90%] ${m.role === 'user' ? 'bg-emerald-600 text-black font-bold' : 'bg-slate-900 border border-emerald-900/30 text-emerald-100'}`}>
+                    {m.content}
+                  </div>
+                </div>
+              ))}
+              {loading && <Loader2 size={16} className="animate-spin text-emerald-500" />}
+            </div>
+            <div className="relative mt-4">
+              <input 
+                value={input} onChange={e => setInput(e.target.value)}
+                placeholder="发送指令..."
+                className="w-full bg-black/50 border border-emerald-900/50 rounded-xl px-4 py-3 text-xs outline-none focus:border-emerald-500"
+              />
+              <button onClick={handleSend} className="absolute right-2 top-2 p-1.5 bg-emerald-600 rounded-lg"><Send size={14} className="text-black"/></button>
+            </div>
+          </div>
+        </ModuleWrapper>
+
+        {/* 知识图谱模块 */}
+        <ModuleWrapper id="graph" title="知识生长图谱" icon={Share2}>
+           <div className="relative w-full h-full bg-black/40 rounded-xl overflow-hidden">
+             {nodes.map(n => (
+               <motion.div 
+                key={n.id} drag dragConstraints={{top:0,left:0,right:200,bottom:200}}
+                className="absolute px-3 py-1 bg-emerald-500 text-black text-[10px] font-bold rounded-lg cursor-move shadow-[0_0_15px_rgba(16,185,129,0.3)]"
+                style={{ left: n.x, top: n.y }}
+               >
+                 {n.name}
+               </motion.div>
+             ))}
+           </div>
+        </ModuleWrapper>
+
+        {/* 学习清单模块 */}
+        <ModuleWrapper id="tasks" title="实战任务清单" icon={CheckCircle2}>
+          <div className="space-y-2">
+            {tasks.map(t => (
+              <div key={t.id} onClick={() => setTasks(tasks.map(x => x.id === t.id ? {...x, completed: !x.completed} : x))} className={`p-3 rounded-xl border flex items-center justify-between cursor-pointer ${t.completed ? 'bg-emerald-500/10 border-emerald-500/30' : 'bg-black/30 border-emerald-900/30'}`}>
+                <span className={`text-xs ${t.completed ? 'line-through text-emerald-700' : 'text-emerald-200'}`}>{t.name}</span>
+                <CheckCircle2 size={14} className={t.completed ? 'text-emerald-400' : 'text-emerald-900'} />
+              </div>
+            ))}
+          </div>
+        </ModuleWrapper>
+
+        {/* 能力评分模块 */}
+        <ModuleWrapper id="chart" title="核心能力矩阵" icon={Award}>
+           <div className="space-y-4">
+             {RATING_DATA.map((d, i) => (
+               <div key={i}>
+                 <div className="flex justify-between text-[10px] mb-1 font-bold"><span>{d.name}</span><span>{d.score}</span></div>
+                 <div className="h-1.5 bg-slate-900 rounded-full overflow-hidden border border-emerald-900/20">
+                   <motion.div initial={{ width: 0 }} animate={{ width: `${d.score*10}%` }} className="h-full bg-emerald-500" />
+                 </div>
+               </div>
+             ))}
+           </div>
+        </ModuleWrapper>
+      </div>
+
+      {/* --- 分享弹窗 --- */}
+      <AnimatePresence>
+        {sharePopup && (
+          <motion.div
+            initial={{ opacity: 0, scale: 0.9 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: 0.9 }}
+            className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 bg-[#0a0c12] border border-emerald-500/30 rounded-2xl p-6 w-80 z-50"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center gap-2 mb-4">
+              <Share2 size={20} className="text-emerald-400" />
+              <h3 className="text-sm font-bold text-white">分享学习内容</h3>
+            </div>
+            
+            <div className="bg-black/50 border border-emerald-900/50 rounded-xl p-3 mb-4 flex items-center justify-between">
+              <span className="text-xs text-emerald-300 truncate">
+                {window.location.href}?chatId={Date.now()}
+              </span>
+              <button 
+                onClick={handleShare}
+                className="p-1.5 bg-emerald-500 rounded-lg text-black"
+              >
+                {copySuccess ? <Check size={14} /> : <Copy size={14} />}
+              </button>
+            </div>
+            
+            <div className="flex gap-2">
+              <button 
+                onClick={handleShare}
+                className="flex-1 flex items-center justify-center gap-2 p-2 bg-emerald-600 text-black rounded-lg text-xs font-bold"
+              >
+                <ExternalLink size={14} />
+                复制链接
+              </button>
+              <button 
+                onClick={() => setSharePopup(false)}
+                className="flex-1 p-2 bg-slate-800 text-emerald-300 rounded-lg text-xs font-bold"
+              >
+                取消
+              </button>
+            </div>
+            
+            {copySuccess && (
+              <p className="text-xs text-emerald-400 text-center mt-3">链接已复制到剪贴板！</p>
+            )}
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* --- 历史记录弹窗 --- */}
+      <AnimatePresence>
+        {historyPopup && (
+          <motion.div
+            initial={{ opacity: 0, scale: 0.9 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: 0.9 }}
+            className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 bg-[#0a0c12] border border-emerald-500/30 rounded-2xl p-6 w-96 z-50 max-h-[80vh] overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between mb-4">
+              <div className="flex items-center gap-2">
+                <MessageSquare size={20} className="text-emerald-400" />
+                <h3 className="text-sm font-bold text-white">对话历史记录</h3>
+              </div>
+              <button 
+                onClick={clearAllHistory}
+                disabled={historyRecords.length === 0}
+                className="text-xs text-red-400 hover:text-red-300 disabled:opacity-50"
+              >
+                清空全部
+              </button>
+            </div>
+            
+            <div className="overflow-y-auto max-h-[60vh] pr-2 space-y-3">
+              {historyRecords.length === 0 ? (
+                <div className="text-center py-8 text-xs text-emerald-400/50">
+                  暂无历史对话记录
+                </div>
+              ) : (
+                historyRecords.reverse().map((record) => (
+                  <div 
+                    key={record.id}
+                    className="bg-black/30 border border-emerald-900/50 rounded-xl p-3 hover:border-emerald-500/30 transition-colors"
+                  >
+                    <div className="flex justify-between items-start mb-2">
+                      <h4 className="text-xs font-bold text-white truncate max-w-[200px]">
+                        {record.title}
+                      </h4>
+                      <span className="text-[10px] text-emerald-400/70">
+                        {new Date(record.createTime).toLocaleTimeString()}
+                      </span>
+                    </div>
+                    <div className="flex gap-2">
+                      <button 
+                        onClick={() => loadHistoryRecord(record)}
+                        className="flex-1 p-1.5 bg-emerald-500/20 text-emerald-400 rounded-lg text-[10px] font-medium hover:bg-emerald-500/30 transition-colors"
+                      >
+                        加载对话
+                      </button>
+                      <button 
+                        onClick={() => deleteHistoryRecord(record.id)}
+                        className="p-1.5 bg-red-900/20 text-red-400 rounded-lg hover:bg-red-900/30 transition-colors"
+                      >
+                        <X size={12} />
+                      </button>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+            
+            <button 
+              onClick={() => setHistoryPopup(false)}
+              className="w-full mt-4 p-2 bg-slate-800 text-emerald-300 rounded-lg text-xs font-bold"
+            >
+              关闭
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
